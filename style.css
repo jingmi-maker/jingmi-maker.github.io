@@ -1,0 +1,192 @@
+:root {
+  --ink: #263545;
+  --muted: #526476;
+  --accent: #3a6e8e;
+  --ice-lake: #6e9eae;
+  --mist-blue: #b4c8d8;
+  --pink-mist: #e0c8d4;
+  --cherry-pink: #f2c8d0;
+  --line: var(--mist-blue);
+  --surface: color-mix(in srgb, white 88%, var(--mist-blue));
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--surface);
+  background: linear-gradient(
+    125deg,
+    color-mix(in srgb, white 70%, var(--ice-lake)) 0%,
+    var(--surface) 48%,
+    color-mix(in srgb, white 52%, var(--pink-mist)) 78%,
+    color-mix(in srgb, white 53%, var(--cherry-pink)) 100%
+  );
+  color: var(--ink);
+  font: 1rem/1.7 system-ui, sans-serif;
+}
+
+.container {
+  width: min(100% - 2.5rem, 54rem);
+  margin-inline: auto;
+}
+
+.site-header {
+  border-bottom: 1px solid var(--line);
+}
+
+nav, .links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.4rem;
+}
+
+nav {
+  justify-content: space-between;
+  padding-block: 1.15rem;
+}
+
+.links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 0.22em;
+}
+
+nav a {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+nav a:hover, nav a[aria-current="page"] {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+nav a[aria-current="page"] {
+  font-weight: 650;
+  text-decoration-color: var(--cherry-pink);
+  text-decoration-thickness: 3px;
+}
+
+a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+.intro, .section {
+  padding-block: clamp(2.75rem, 9vw, 6rem) 4rem;
+}
+
+.intro {
+  display: flow-root;
+}
+
+.profile-photo {
+  float: right;
+  width: min(33%, 14rem);
+  height: auto;
+  margin: 0.25rem 0 1.5rem clamp(1.5rem, 6vw, 4rem);
+  border-radius: 0.5rem;
+}
+
+.affiliation, .role, .project-meta {
+  color: var(--muted);
+}
+
+.affiliation, .project-meta {
+  font-size: 0.875rem;
+}
+
+.affiliation {
+  margin: 0 0 0.9rem;
+}
+
+h1 {
+  margin: 0;
+  color: var(--ink);
+  font: 400 clamp(3rem, 8vw, 5.25rem)/1.05 Georgia, serif;
+  letter-spacing: -0.035em;
+}
+
+.role {
+  margin: 0.65rem 0 1.4rem;
+  font-size: 1.125rem;
+}
+
+p {
+  max-width: 62ch;
+  overflow-wrap: anywhere;
+}
+
+.section > ul {
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.section > ul > li {
+  border-top: 1px solid var(--line);
+  padding-block: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.section h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.4;
+}
+
+.section li p {
+  margin: 0.4rem 0 0;
+}
+
+#publications li > a {
+  font-weight: 650;
+}
+
+#publications li > cite {
+  color: var(--muted);
+}
+
+.section > p {
+  border-top: 1px solid var(--line);
+  margin: 0;
+  padding-top: 1.25rem;
+}
+
+.current-focus {
+  border-top: 1px solid var(--line);
+  padding-block: 1.25rem 3rem;
+}
+
+.current-focus h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.current-focus h2 span {
+  margin-inline-start: 0.6rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.current-focus p {
+  margin: 0.4rem 0 0;
+}
+
+@media (max-width: 40rem) {
+  .profile-photo {
+    float: none;
+    display: block;
+    width: 10rem;
+    margin: 0 0 1.5rem;
+  }
+}
