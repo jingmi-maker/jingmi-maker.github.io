@@ -1,0 +1,112 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SITE } from '../../data/site';
+import { estimateReadingTime, formatPostDate } from '../../utils/readingTime';
+
+const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
+  (a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf(),
+);
+
+const categories = ['All', ...new Set(posts.map((post) => post.data.category))];
+---
+
+<BaseLayout
+  title={`Blog | ${SITE.name}`}
+  description={`Research notes, paper readings, and technical logs by ${SITE.name}.`}
+>
+  <section class="section" id="blog">
+    <h1 class="page-title">Blog</h1>
+
+    {
+      posts.length === 0 ? (
+        <div class="empty-state empty-state-lg">
+          <svg
+            class="empty-state-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+          <p class="empty-state-text">No posts published yet — study notes and paper summaries coming soon.</p>
+        </div>
+      ) : (
+        <>
+          <div class="blog-controls">
+            <div class="filter-group" role="group" aria-label="Filter posts by category">
+              {categories.map((cat, idx) => (
+                <button
+                  type="button"
+                  class="filter-btn"
+                  data-category={cat}
+                  aria-pressed={idx === 0 ? 'true' : 'false'}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+            <a class="pill-link" href="/rss.xml">RSS Feed</a>
+          </div>
+
+          <ul class="item-list" id="blog-post-list">
+            {posts.map((post) => (
+              <li data-category={post.data.category}>
+                <div class="blog-card-header">
+                  <h2>
+                    <a class="blog-card-title" href={`/blog/${post.id}/`}>
+                      {post.data.title}
+                    </a>
+                  </h2>
+                  <span class="blog-card-meta">
+                    <time datetime={post.data.pubDate.toISOString()}>
+                      {formatPostDate(post.data.pubDate)}
+                    </time>
+                    {' · '}
+                    {estimateReadingTime(post.body ?? '')}
+                  </span>
+                </div>
+
+                <p class="blog-card-desc">{post.data.description}</p>
+
+                <ul class="tag-list" aria-label="Post tags">
+                  <li class="tag venue-badge">{post.data.category}</li>
+                  {post.data.tags.map((tag) => (
+                    <li class="tag">{tag}</li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </>
+      )
+    }
+  </section>
+
+  <script>
+    function initBlogFilters() {
+      const buttons = document.querySelectorAll<HTMLButtonElement>('.filter-btn');
+      const items = document.querySelectorAll<HTMLLIElement>('#blog-post-list > li');
+
+      buttons.forEach((btn) => {
+        if (btn.dataset.bound) return;
+        btn.dataset.bound = 'true';
+        btn.addEventListener('click', () => {
+          const selected = btn.dataset.category ?? 'All';
+          buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+          items.forEach((item) => {
+            const matches = selected === 'All' || item.dataset.category === selected;
+            item.hidden = !matches;
+          });
+        });
+      });
+    }
+
+    document.addEventListener('astro:page-load', initBlogFilters);
+  </script>
+</BaseLayout>

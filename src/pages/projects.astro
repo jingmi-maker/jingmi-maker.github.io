@@ -1,0 +1,50 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE } from '../data/site';
+import { PROJECTS } from '../data/projects';
+---
+
+<BaseLayout
+  title={`Projects | ${SITE.name}`}
+  description={`Research projects by ${SITE.name} in Vision-Language Models, Spatial Reasoning, Visual Counting, and Pedestrian Trajectory Prediction.`}
+>
+  <section class="section" id="projects">
+    <h1 class="page-title">Projects</h1>
+    <ul class="item-list">
+      {
+        PROJECTS.map((project) => (
+          <li>
+            <h2>{project.title}</h2>
+            <p class="project-meta">
+              {project.period}, {project.stage}
+            </p>
+            <p>{project.description}</p>
+
+            {project.tags.length > 0 && (
+              <ul class="tag-list" aria-label="Project topics">
+                {project.tags.map((tag) => (
+                  <li class="tag">{tag}</li>
+                ))}
+              </ul>
+            )}
+
+            {project.links && project.links.length > 0 && (
+              <div class="pub-actions">
+                {project.links.map((link) => (
+                  <a
+                    class="pill-link"
+                    href={link.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {link.label} ↗
+                  </a>
+                ))}
+              </div>
+            )}
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+</BaseLayout>

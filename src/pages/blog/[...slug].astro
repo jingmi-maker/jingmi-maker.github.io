@@ -1,0 +1,137 @@
+---
+import { getCollection, render } from 'astro:content';
+import 'katex/dist/katex.min.css';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SITE } from '../../data/site';
+import { estimateReadingTime, formatPostDate } from '../../utils/readingTime';
+
+export async function getStaticPaths() {
+  const posts = (await getCollection('blog', ({ data }) => !data.draft)).sort(
+    (a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf(),
+  );
+
+  return posts.map((post, index) => ({
+    params: { slug: post.id },
+    props: {
+      post,
+      newerPost: index > 0 ? posts[index - 1] : null,
+      olderPost: index < posts.length - 1 ? posts[index + 1] : null,
+    },
+  }));
+}
+
+const { post, newerPost, olderPost } = Astro.props;
+const { Content, headings } = await render(post);
+const tocHeadings = headings.filter((h) => h.depth === 2 || h.depth === 3);
+const readingTime = estimateReadingTime(post.body ?? '');
+---
+
+<BaseLayout
+  title={`${post.data.title} | ${SITE.name}`}
+  description={post.data.description}
+  ogType="article"
+>
+  <div class="reading-progress" id="reading-progress" aria-hidden="true"></div>
+
+  <article class="post-page">
+    <a class="post-back" href="/blog/">← Back to Blog</a>
+
+    <header class="post-header">
+      <h1>{post.data.title}</h1>
+      <div class="post-meta-bar">
+        <time datetime={post.data.pubDate.toISOString()}>
+          {formatPostDate(post.data.pubDate)}
+        </time>
+        {
+          post.data.updatedDate && (
+            <span>· Updated {formatPostDate(post.data.updatedDate)}</span>
+          )
+        }
+        <span>· {readingTime}</span>
+        <span class="tag venue-badge">{post.data.category}</span>
+      </div>
+      {
+        post.data.tags.length > 0 && (
+          <ul class="tag-list" aria-label="Post tags">
+            {post.data.tags.map((tag) => (
+              <li class="tag">{tag}</li>
+            ))}
+          </ul>
+        )
+      }
+    </header>
+
+    <div class:list={['post-layout', { 'has-toc': tocHeadings.length > 0 }]}>
+      <div class="prose">
+        <Content />
+      </div>
+
+      {
+        tocHeadings.length > 0 && (
+          <aside class="toc" aria-label="Table of contents">
+            <p class="toc-title">On this page</p>
+            <ul>
+              {tocHeadings.map((heading) => (
+                <li class={`depth-${heading.depth}`}>
+                  <a href={`#${heading.slug}`}>{heading.text}</a>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        )
+      }
+    </div>
+
+    {
+      (newerPost || olderPost) && (
+        <nav class="post-nav" aria-label="Post navigation">
+          <div>
+            {newerPost && (
+              <a href={`/blog/${newerPost.id}/`}>← {newerPost.data.title}</a>
+            )}
+          </div>
+          <div>
+            {olderPost && (
+              <a href={`/blog/${olderPost.id}/`}>{olderPost.data.title} →</a>
+            )}
+          </div>
+        </nav>
+      )
+    }
+  </article>
+
+  <script>
+    let cleanupProgress: (() => void) | null = null;
+
+    function initReadingProgress() {
+      cleanupProgress?.();
+      cleanupProgress = null;
+
+      const bar = document.getElementById('reading-progress');
+      if (!bar) return;
+
+      const update = () => {
+        const scrollTop = window.scrollY || document.documentElement.scrollTop;
+        const maxScroll =
+          document.documentElement.scrollHeight - document.documentElement.clientHeight;
+        const progress = maxScroll > 0 ? Math.min(1, Math.max(0, scrollTop / maxScroll)) : 0;
+        bar.style.transform = `scaleX(${progress})`;
+      };
+
+      update();
+      window.addEventListener('scroll', update, { passive: true });
+      window.addEventListener('resize', update, { passive: true });
+
+      cleanupProgress = () => {
+        window.removeEventListener('scroll', update);
+        window.removeEventListener('resize', update);
+      };
+    }
+
+    document.addEventListener('astro:page-load', initReadingProgress);
+    document.addEventListener('astro:before-swap', () => {
+      cleanupProgress?.();
+      cleanupProgress = null;
+    });
+  </script>
+</BaseLayout>

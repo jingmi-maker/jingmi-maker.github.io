@@ -1,0 +1,545 @@
+---
+import { INTEREST_NODES, INTEREST_EDGES } from '../data/interests';
+
+const graphPayload = JSON.stringify({
+  nodes: INTEREST_NODES,
+  edges: INTEREST_EDGES,
+});
+---
+
+<div class="research-graph-card" data-research-graph>
+  <div class="graph-toolbar">
+    <div class="graph-legend" aria-label="Graph legend">
+      <span class="legend-item">
+        <span class="legend-dot dot-core"></span>Core &amp; Tasks
+      </span>
+      <span class="legend-item">
+        <span class="legend-dot dot-methods"></span>Methods &amp; Lens
+      </span>
+      <span class="legend-item">
+        <span class="legend-dot dot-applications"></span>Applications
+      </span>
+    </div>
+    <button type="button" class="pill-btn graph-reset-btn" data-graph-reset>Reset</button>
+  </div>
+
+  <div class="graph-stage" data-graph-stage>
+    <canvas
+      class="graph-canvas"
+      data-graph-canvas
+      aria-label="Interactive research interests relationship graph"
+    ></canvas>
+  </div>
+
+  <div class="graph-caption" data-graph-caption aria-live="polite">
+    <span class="graph-caption-hint">Drag nodes to explore · Hover or tap to trace connections</span>
+  </div>
+
+  <script type="application/json" data-graph-data set:html={graphPayload} />
+</div>
+
+<script>
+  interface RawNode {
+    id: string;
+    label: string;
+    group: 'core' | 'methods' | 'applications';
+    summary: string;
+    href?: string;
+    linkLabel?: string;
+  }
+
+  interface RawEdge {
+    source: string;
+    target: string;
+  }
+
+  interface SimNode extends RawNode {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    radius: number;
+  }
+
+  let cleanupGraph: (() => void) | null = null;
+
+  function initResearchGraph() {
+    cleanupGraph?.();
+    cleanupGraph = null;
+
+    const root = document.querySelector<HTMLElement>('[data-research-graph]');
+    if (!root) return;
+
+    const stage = root.querySelector<HTMLElement>('[data-graph-stage]');
+    const canvas = root.querySelector<HTMLCanvasElement>('[data-graph-canvas]');
+    const caption = root.querySelector<HTMLElement>('[data-graph-caption]');
+    const resetBtn = root.querySelector<HTMLButtonElement>('[data-graph-reset]');
+    const dataEl = root.querySelector<HTMLScriptElement>('[data-graph-data]');
+    if (!stage || !canvas || !caption || !dataEl?.textContent) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const parsed = JSON.parse(dataEl.textContent) as {
+      nodes: RawNode[];
+      edges: RawEdge[];
+    };
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const defaultHint = 'Drag nodes to explore · Hover or tap to trace connections';
+
+    let width = stage.clientWidth || 680;
+    let height = stage.clientHeight || 340;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const nodes: SimNode[] = parsed.nodes.map((n) => ({
+      ...n,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      radius: n.group === 'core' ? 8.2 : n.group === 'methods' ? 6.6 : 5.8,
+    }));
+
+    const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+    const edges = parsed.edges
+      .map((e) => ({
+        source: nodeMap.get(e.source)!,
+        target: nodeMap.get(e.target)!,
+      }))
+      .filter((e) => e.source && e.target);
+
+    const adjacency = new Map<string, Set<string>>();
+    nodes.forEach((n) => adjacency.set(n.id, new Set([n.id])));
+    edges.forEach((e) => {
+      adjacency.get(e.source.id)?.add(e.target.id);
+      adjacency.get(e.target.id)?.add(e.source.id);
+    });
+
+    function seedPositions() {
+      const cx = width / 2;
+      const cy = height / 2;
+      const rx = Math.min(width * 0.37, 275);
+      const ry = Math.min(height * 0.36, 138);
+
+      const seeded: Record<string, [number, number]> = {
+        vlm: [-0.12, -0.08],
+        spatial: [0.18, -0.18],
+        enumeration: [-0.46, -0.42],
+        trajectory: [0.36, 0.52],
+        frame: [0.06, -0.68],
+        benchmarks: [-0.34, -0.78],
+        probing: [-0.08, 0.36],
+        cognitive: [-0.62, -0.05],
+        graphs: [0.76, 0.42],
+        embodied: [0.58, -0.08],
+        navigation: [0.46, 0.16],
+        driving: [0.22, 0.82],
+      };
+
+      nodes.forEach((node, idx) => {
+        const pos = seeded[node.id];
+        if (pos) {
+          node.x = cx + pos[0] * rx;
+          node.y = cy + pos[1] * ry;
+        } else {
+          const angle = (idx / nodes.length) * Math.PI * 2 - Math.PI / 3;
+          node.x = cx + Math.cos(angle) * rx;
+          node.y = cy + Math.sin(angle) * ry;
+        }
+        node.vx = 0;
+        node.vy = 0;
+      });
+    }
+
+    function readPalette() {
+      const isDark = document.documentElement.dataset.theme === 'dark';
+      return isDark
+        ? {
+            ink: '#e8eff6',
+            muted: '#9fb3c5',
+            edge: 'rgba(141, 197, 220, 0.22)',
+            edgeActive: 'rgba(229, 174, 188, 0.82)',
+            edgeDim: 'rgba(141, 197, 220, 0.07)',
+            core: '#8dc5dc',
+            methods: '#e5aebc',
+            applications: '#74a9bb',
+            ring: 'rgba(232, 239, 246, 0.35)',
+            labelBg: 'rgba(17, 27, 38, 0.76)',
+          }
+        : {
+            ink: '#263545',
+            muted: '#526476',
+            edge: 'rgba(58, 110, 142, 0.22)',
+            edgeActive: 'rgba(58, 110, 142, 0.8)',
+            edgeDim: 'rgba(58, 110, 142, 0.08)',
+            core: '#3a6e8e',
+            methods: '#d47c94',
+            applications: '#6e9eae',
+            ring: 'rgba(38, 53, 69, 0.22)',
+            labelBg: 'rgba(255, 255, 255, 0.78)',
+          };
+    }
+
+    let palette = readPalette();
+    let hoveredNode: SimNode | null = null;
+    let selectedNode: SimNode | null = null;
+    let draggedNode: SimNode | null = null;
+    let pointerDownPos = { x: 0, y: 0 };
+    let hasMoved = false;
+    let energy = 1;
+    let rafId = 0;
+
+    function activeNode(): SimNode | null {
+      return draggedNode ?? hoveredNode ?? selectedNode;
+    }
+
+    function updateCaption(node: SimNode | null) {
+      if (!caption) return;
+      if (!node) {
+        caption.innerHTML = `<span class="graph-caption-hint">${defaultHint}</span>`;
+        return;
+      }
+      const linkHtml = node.href
+        ? ` <a class="graph-caption-link" href="${node.href}">${node.linkLabel ?? 'Explore'} ↗</a>`
+        : '';
+      caption.innerHTML = `<strong>${node.label}</strong> — ${node.summary}${linkHtml}`;
+    }
+
+    function resize() {
+      const prevW = width;
+      const prevH = height;
+      width = stage!.clientWidth || 680;
+      height = stage!.clientHeight || 340;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas!.width = Math.round(width * dpr);
+      canvas!.height = Math.round(height * dpr);
+      canvas!.style.width = `${width}px`;
+      canvas!.style.height = `${height}px`;
+      ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      if (prevW > 0 && prevH > 0) {
+        const sx = width / prevW;
+        const sy = height / prevH;
+        nodes.forEach((n) => {
+          n.x *= sx;
+          n.y *= sy;
+        });
+      }
+      energy = Math.max(energy, 0.5);
+    }
+
+    function stepPhysics() {
+      const cx = width / 2;
+      const cy = height / 2;
+      const padX = Math.min(76, width * 0.14);
+      const padY = 36;
+      const idealLen = Math.max(82, Math.min(134, width * 0.17));
+
+      // Pairwise repulsion
+      for (let i = 0; i < nodes.length; i++) {
+        for (let j = i + 1; j < nodes.length; j++) {
+          const a = nodes[i];
+          const b = nodes[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const distSq = dx * dx + dy * dy + 0.01;
+          const dist = Math.sqrt(distSq);
+          const force = 3100 / distSq;
+          const fx = (dx / dist) * force;
+          const fy = (dy / dist) * force;
+          if (a !== draggedNode) {
+            a.vx -= fx;
+            a.vy -= fy;
+          }
+          if (b !== draggedNode) {
+            b.vx += fx;
+            b.vy += fy;
+          }
+        }
+      }
+
+      // Spring attraction along edges
+      for (const edge of edges) {
+        const dx = edge.target.x - edge.source.x;
+        const dy = edge.target.y - edge.source.y;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        const pull = (dist - idealLen) * 0.022;
+        const fx = (dx / dist) * pull;
+        const fy = (dy / dist) * pull;
+        if (edge.source !== draggedNode) {
+          edge.source.vx += fx;
+          edge.source.vy += fy;
+        }
+        if (edge.target !== draggedNode) {
+          edge.target.vx -= fx;
+          edge.target.vy -= fy;
+        }
+      }
+
+      // Gentle center gravity + damping + boundary softly clamped
+      let totalSpeed = 0;
+      for (const n of nodes) {
+        if (n === draggedNode) {
+          n.vx = 0;
+          n.vy = 0;
+          continue;
+        }
+        n.vx += (cx - n.x) * 0.0045;
+        n.vy += (cy - n.y) * 0.0065;
+        n.vx *= 0.86;
+        n.vy *= 0.86;
+        n.x += n.vx;
+        n.y += n.vy;
+
+        if (n.x < padX) {
+          n.x = padX;
+          n.vx *= -0.3;
+        } else if (n.x > width - padX) {
+          n.x = width - padX;
+          n.vx *= -0.3;
+        }
+
+        if (n.y < padY) {
+          n.y = padY;
+          n.vy *= -0.3;
+        } else if (n.y > height - padY) {
+          n.y = height - padY;
+          n.vy *= -0.3;
+        }
+
+        totalSpeed += Math.abs(n.vx) + Math.abs(n.vy);
+      }
+
+      energy = totalSpeed;
+    }
+
+    function draw() {
+      ctx!.clearRect(0, 0, width, height);
+      const focus = activeNode();
+      const neighbors = focus ? adjacency.get(focus.id) : null;
+
+      // Draw edges
+      for (const edge of edges) {
+        const isConnected =
+          focus && (edge.source.id === focus.id || edge.target.id === focus.id);
+        ctx!.beginPath();
+        ctx!.moveTo(edge.source.x, edge.source.y);
+        ctx!.lineTo(edge.target.x, edge.target.y);
+        ctx!.lineWidth = isConnected ? 1.85 : 1.1;
+        ctx!.strokeStyle = focus
+          ? isConnected
+            ? palette.edgeActive
+            : palette.edgeDim
+          : palette.edge;
+        ctx!.stroke();
+      }
+
+      // Draw nodes and labels
+      ctx!.textAlign = 'center';
+      ctx!.textBaseline = 'top';
+
+      for (const node of nodes) {
+        const isFocus = focus?.id === node.id;
+        const isNeighbor = !focus || neighbors?.has(node.id);
+        const alpha = isNeighbor ? 1 : 0.28;
+        const fill =
+          node.group === 'core'
+            ? palette.core
+            : node.group === 'methods'
+              ? palette.methods
+              : palette.applications;
+
+        ctx!.save();
+        ctx!.globalAlpha = alpha;
+
+        // Soft outer halo on focused node
+        if (isFocus) {
+          ctx!.beginPath();
+          ctx!.arc(node.x, node.y, node.radius + 6.5, 0, Math.PI * 2);
+          ctx!.fillStyle = palette.ring;
+          ctx!.fill();
+        }
+
+        // Node circle
+        ctx!.beginPath();
+        ctx!.arc(node.x, node.y, isFocus ? node.radius + 1.5 : node.radius, 0, Math.PI * 2);
+        ctx!.fillStyle = fill;
+        ctx!.fill();
+
+        // Crisp label pill below node
+        const fontSize = node.group === 'core' ? 12.5 : 11.5;
+        ctx!.font = `${isFocus || node.group === 'core' ? '600' : '500'} ${fontSize}px system-ui, -apple-system, sans-serif`;
+        const textWidth = ctx!.measureText(node.label).width;
+        const labelY = node.y + node.radius + 7;
+
+        ctx!.fillStyle = palette.labelBg;
+        ctx!.beginPath();
+        ctx!.roundRect(node.x - textWidth / 2 - 5, labelY - 2, textWidth + 10, fontSize + 5, 6);
+        ctx!.fill();
+
+        ctx!.fillStyle = isFocus ? palette.ink : palette.muted;
+        if (node.group === 'core' && isNeighbor) {
+          ctx!.fillStyle = palette.ink;
+        }
+        ctx!.fillText(node.label, node.x, labelY);
+
+        ctx!.restore();
+      }
+    }
+
+    function hitTest(x: number, y: number): SimNode | null {
+      for (let i = nodes.length - 1; i >= 0; i--) {
+        const n = nodes[i];
+        const dx = x - n.x;
+        const dy = y - n.y;
+        const hitR = n.radius + 14;
+        if (dx * dx + dy * dy <= hitR * hitR) return n;
+      }
+      return null;
+    }
+
+    function getPointerCoords(e: PointerEvent) {
+      const rect = canvas!.getBoundingClientRect();
+      return {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+      };
+    }
+
+    const onPointerMove = (e: PointerEvent) => {
+      const pos = getPointerCoords(e);
+      if (draggedNode) {
+        if (Math.hypot(pos.x - pointerDownPos.x, pos.y - pointerDownPos.y) > 4) {
+          hasMoved = true;
+        }
+        draggedNode.x = Math.max(28, Math.min(width - 28, pos.x));
+        draggedNode.y = Math.max(24, Math.min(height - 32, pos.y));
+        energy = 1;
+        draw();
+        return;
+      }
+
+      const hit = hitTest(pos.x, pos.y);
+      if (hit !== hoveredNode) {
+        hoveredNode = hit;
+        canvas!.style.cursor = hit ? 'grab' : 'default';
+        updateCaption(activeNode());
+        draw();
+      }
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      const pos = getPointerCoords(e);
+      const hit = hitTest(pos.x, pos.y);
+      pointerDownPos = pos;
+      hasMoved = false;
+
+      if (hit) {
+        draggedNode = hit;
+        selectedNode = hit;
+        canvas!.setPointerCapture(e.pointerId);
+        canvas!.style.cursor = 'grabbing';
+        updateCaption(hit);
+        energy = 1;
+        draw();
+      } else {
+        selectedNode = null;
+        updateCaption(null);
+        draw();
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (draggedNode) {
+        if (canvas!.hasPointerCapture(e.pointerId)) {
+          canvas!.releasePointerCapture(e.pointerId);
+        }
+        draggedNode = null;
+        canvas!.style.cursor = hoveredNode ? 'grab' : 'default';
+        energy = 1;
+        if (!hasMoved && selectedNode) {
+          updateCaption(selectedNode);
+        }
+        draw();
+      }
+    };
+
+    const onPointerLeave = () => {
+      if (!draggedNode) {
+        hoveredNode = null;
+        canvas!.style.cursor = 'default';
+        updateCaption(selectedNode);
+        draw();
+      }
+    };
+
+    const onReset = () => {
+      selectedNode = null;
+      hoveredNode = null;
+      seedPositions();
+      for (let i = 0; i < 40; i++) stepPhysics();
+      energy = 1;
+      updateCaption(null);
+      draw();
+    };
+
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('pointercancel', onPointerUp);
+    canvas.addEventListener('pointerleave', onPointerLeave);
+    resetBtn?.addEventListener('click', onReset);
+
+    const resizeObserver = new ResizeObserver(() => {
+      resize();
+      draw();
+    });
+    resizeObserver.observe(stage);
+
+    const themeObserver = new MutationObserver(() => {
+      palette = readPalette();
+      draw();
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+
+    // Initial setup + pre-warm layout so it looks balanced immediately
+    resize();
+    seedPositions();
+    for (let i = 0; i < 90; i++) stepPhysics();
+    draw();
+
+    const tick = () => {
+      if (!reducedMotion && (draggedNode || energy > 0.08)) {
+        stepPhysics();
+        draw();
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    if (!reducedMotion) {
+      rafId = requestAnimationFrame(tick);
+    }
+
+    cleanupGraph = () => {
+      cancelAnimationFrame(rafId);
+      resizeObserver.disconnect();
+      themeObserver.disconnect();
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('pointercancel', onPointerUp);
+      canvas.removeEventListener('pointerleave', onPointerLeave);
+      resetBtn?.removeEventListener('click', onReset);
+    };
+  }
+
+  document.addEventListener('astro:page-load', initResearchGraph);
+  document.addEventListener('astro:before-swap', () => {
+    cleanupGraph?.();
+    cleanupGraph = null;
+  });
+</script>

@@ -1,0 +1,204 @@
+---
+import { Image } from 'astro:assets';
+import { getCollection } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ResearchGraph from '../components/ResearchGraph.astro';
+import profilePhoto from '../assets/profile.jpg';
+import { SITE, getActiveSocialLinks } from '../data/site';
+import { EDUCATION } from '../data/education';
+import { NEWS } from '../data/news';
+
+const socialLinks = getActiveSocialLinks();
+
+const recentPosts = (await getCollection('blog', ({ data }) => !data.draft))
+  .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf())
+  .slice(0, 3);
+
+function formatShortDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+---
+
+<BaseLayout title={SITE.title} description={SITE.description}>
+  <section class="intro" id="about">
+    <Image
+      class="profile-photo"
+      src={profilePhoto}
+      alt={SITE.name}
+      widths={[320, 480, 640]}
+      sizes="(max-width: 40rem) 160px, 224px"
+      format="webp"
+      quality={85}
+      loading="eager"
+    />
+    <p class="affiliation">{SITE.affiliation}</p>
+    <h1>{SITE.name}</h1>
+    <p class="role">{SITE.role}</p>
+    <p>
+      I am a PhD student in{' '}
+      <a href="http://hit.psy.unipd.it/BMCS-Overview" target="_blank" rel="noopener noreferrer">
+        Brain, Mind and Computer Science (BMCS)
+      </a>{' '}
+      at the{' '}
+      <a href="https://www.unipd.it/en/" target="_blank" rel="noopener noreferrer">
+        University of Padova
+      </a>
+      . I am part of the Visual Intelligence and Machine Perception (VIMP) research group in the{' '}
+      <a href="https://www.math.unipd.it/en/" target="_blank" rel="noopener noreferrer">
+        Department of Mathematics “Tullio Levi-Civita”
+      </a>
+      , where I am supervised by{' '}
+      <a href="https://www.math.unipd.it/~ballan" target="_blank" rel="noopener noreferrer">
+        Lamberto Ballan
+      </a>
+      .
+    </p>
+
+    <div class="social-links" aria-label="Academic and contact links">
+      {
+        socialLinks.map((item, idx) => (
+          <>
+            {idx > 0 && (
+              <span class="sep" aria-hidden="true">
+                ·
+              </span>
+            )}
+            <a
+              href={item.href}
+              target={item.external ? '_blank' : undefined}
+              rel={item.external ? 'noopener noreferrer' : undefined}
+            >
+              {item.label}
+            </a>
+          </>
+        ))
+      }
+    </div>
+  </section>
+
+  <section class="home-block" aria-labelledby="current-focus-title">
+    <h2 id="current-focus-title">
+      Current Focus <span>2026 onward</span>
+    </h2>
+    <p>
+      I’m broadening my research interests within computer vision and AI to identify the questions
+      I’d like to pursue over the coming year.
+    </p>
+  </section>
+
+  <section class="home-block" id="research-interests" aria-labelledby="interests-title">
+    <h2 id="interests-title">
+      Research Interests <span>Interactive map</span>
+    </h2>
+    <ResearchGraph />
+  </section>
+
+  <section class="home-block" id="education" aria-labelledby="education-title">
+    <h2 id="education-title">Education</h2>
+    <ul class="edu-list">
+      {
+        EDUCATION.map((item) => (
+          <li class="edu-item">
+            <span class="edu-period">{item.period}</span>
+            <div class="edu-body">
+              <p class="edu-degree">{item.degree}</p>
+              {item.institution && <p class="edu-institution">{item.institution}</p>}
+              {item.details && <p class="edu-details">{item.details}</p>}
+              {item.thesis && (
+                <p class="edu-thesis">
+                  <span class="edu-thesis-label">Thesis:</span> {item.thesis.title}
+                  {item.thesis.note && <span class="edu-thesis-note"> ({item.thesis.note})</span>}
+                </p>
+              )}
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <section class="home-block" id="news" aria-labelledby="news-title">
+    <h2 id="news-title">News</h2>
+    {
+      NEWS.length > 0 ? (
+        <ul class="news-list">
+          {NEWS.map((item) => (
+            <li class="news-item">
+              <span class="news-date">{item.date}</span>
+              <p class="news-body">
+                {item.content}
+                {item.link && (
+                  <a
+                    class="news-link"
+                    href={item.link.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    [{item.link.label}]
+                  </a>
+                )}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div class="empty-state">
+          <svg
+            class="empty-state-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <polyline points="12 7 12 12 15 14" />
+          </svg>
+          <p class="empty-state-text">No updates yet — coming soon.</p>
+        </div>
+      )
+    }
+  </section>
+
+  <section class="home-block" aria-labelledby="recent-blog-title">
+    <div class="home-block-header">
+      <h2 id="recent-blog-title">Recent Blog Posts</h2>
+      <a class="view-all-link" href="/blog/">
+        All posts →
+      </a>
+    </div>
+    {
+      recentPosts.length > 0 ? (
+        <ul class="recent-posts">
+          {recentPosts.map((post) => (
+            <li class="recent-post-item">
+              <time datetime={post.data.pubDate.toISOString()}>
+                {formatShortDate(post.data.pubDate)}
+              </time>
+              <a href={`/blog/${post.id}/`}>{post.data.title}</a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div class="empty-state">
+          <svg
+            class="empty-state-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+          <p class="empty-state-text">Coming soon — research notes and paper summaries are on the way.</p>
+        </div>
+      )
+    }
+  </section>
+</BaseLayout>

@@ -1,0 +1,143 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE } from '../data/site';
+import { PUBLICATIONS, SELF_AUTHOR } from '../data/publications';
+---
+
+<BaseLayout
+  title={`Publications | ${SITE.name}`}
+  description={`Academic publications by ${SITE.name} in computer vision, vision-language models, and trajectory prediction.`}
+>
+  <section class="section" id="publications">
+    <h1 class="page-title">Publications</h1>
+
+    <ul class="item-list">
+      {
+        PUBLICATIONS.map((pub) => (
+          <li>
+            <div>
+              <a
+                class="pub-title"
+                href={pub.doi}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {pub.title}
+              </a>
+            </div>
+
+            <p class="pub-authors">
+              {pub.authors.map((author, index) => (
+                <>
+                  {index > 0 && (index === pub.authors.length - 1 ? ', and ' : ', ')}
+                  {author === SELF_AUTHOR ? <strong>{author}</strong> : author}
+                </>
+              ))}
+              .
+            </p>
+
+            <p class="pub-venue">
+              <cite>{pub.venue}</cite>, {pub.year}.
+            </p>
+
+            <div class="pub-actions">
+              <span class="tag venue-badge">{pub.venueShort}</span>
+              <a class="pill-link" href={pub.doi} target="_blank" rel="noopener noreferrer">
+                DOI ↗
+              </a>
+              {pub.arxiv && (
+                <a class="pill-link" href={pub.arxiv} target="_blank" rel="noopener noreferrer">
+                  arXiv ↗
+                </a>
+              )}
+              {pub.code && (
+                <a class="pill-link" href={pub.code} target="_blank" rel="noopener noreferrer">
+                  Code ↗
+                </a>
+              )}
+              {pub.projectUrl && (
+                <a
+                  class="pill-link"
+                  href={pub.projectUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Project ↗
+                </a>
+              )}
+              <button
+                type="button"
+                class="pill-btn bibtex-toggle"
+                aria-expanded="false"
+                aria-controls={`bib-${pub.id}`}
+              >
+                BibTeX
+              </button>
+              <button
+                type="button"
+                class="pill-btn bibtex-copy"
+                data-target={`bib-${pub.id}`}
+              >
+                Copy BibTeX
+              </button>
+            </div>
+
+            <div class="bibtex-box" id={`bib-${pub.id}`} hidden>
+              <pre><code>{pub.bibtex}</code></pre>
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+
+    <p class="section-foot">
+      Full publication record on{' '}
+      <a href={SITE.profiles.scholar} target="_blank" rel="noopener noreferrer">
+        Google Scholar
+      </a>
+      .
+    </p>
+  </section>
+
+  <script>
+    function initPublications() {
+      document.querySelectorAll<HTMLButtonElement>('.bibtex-toggle').forEach((btn) => {
+        if (btn.dataset.bound) return;
+        btn.dataset.bound = 'true';
+        btn.addEventListener('click', () => {
+          const targetId = btn.getAttribute('aria-controls');
+          if (!targetId) return;
+          const box = document.getElementById(targetId);
+          if (!box) return;
+          const isOpen = btn.getAttribute('aria-expanded') === 'true';
+          btn.setAttribute('aria-expanded', String(!isOpen));
+          box.hidden = isOpen;
+        });
+      });
+
+      document.querySelectorAll<HTMLButtonElement>('.bibtex-copy').forEach((btn) => {
+        if (btn.dataset.bound) return;
+        btn.dataset.bound = 'true';
+        btn.addEventListener('click', async () => {
+          const targetId = btn.dataset.target;
+          if (!targetId) return;
+          const code = document.querySelector(`#${targetId} code`);
+          if (!code?.textContent) return;
+          try {
+            await navigator.clipboard.writeText(code.textContent);
+            const original = btn.textContent;
+            btn.textContent = 'Copied!';
+            setTimeout(() => {
+              btn.textContent = original;
+            }, 1600);
+          } catch {
+            const box = document.getElementById(targetId);
+            if (box) box.hidden = false;
+          }
+        });
+      });
+    }
+
+    document.addEventListener('astro:page-load', initPublications);
+  </script>
+</BaseLayout>
